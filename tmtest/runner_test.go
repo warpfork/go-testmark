@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -214,4 +215,66 @@ func TestFilesRunInParallel(t *testing.T) {
 			}
 		},
 	})
+}
+
+// File subtests are named by the path with the part every file shares removed:
+// for Run, the glob's literal directory; for RunFiles, the longest directory prefix the paths have in common.
+// A `..` or a deep fixture directory thus never appears in a subtest name, and `-run 'Test/.*/case'` reaches the case.
+func TestFileSubtestNames(t *testing.T) {
+	cases := []struct {
+		name string
+		run  func(t *testing.T, rules ...tmtest.Rule)
+		want []string
+	}{
+		{"glob in one directory",
+			func(t *testing.T, rules ...tmtest.Rule) { tmtest.Run(t, "testdata/basics/*.md", rules...) },
+			[]string{"farewells.md", "greetings.md"}},
+		{"glob with a dot-dot prefix",
+			func(t *testing.T, rules ...tmtest.Rule) { tmtest.Run(t, "../tmtest/testdata/basics/*.md", rules...) },
+			[]string{"farewells.md", "greetings.md"}},
+		{"glob across directories",
+			func(t *testing.T, rules ...tmtest.Rule) { tmtest.Run(t, "testdata/*/greetings.md", rules...) },
+			[]string{"basics/greetings.md"}},
+		{"paths in one directory",
+			func(t *testing.T, rules ...tmtest.Rule) {
+				tmtest.RunFiles(t, []string{"testdata/basics/greetings.md", "testdata/basics/farewells.md"}, rules...)
+			},
+			[]string{"greetings.md", "farewells.md"}},
+		{"paths across directories",
+			func(t *testing.T, rules ...tmtest.Rule) {
+				tmtest.RunFiles(t, []string{"testdata/basics/greetings.md", "testdata/README.md"}, rules...)
+			},
+			[]string{"basics/greetings.md"}},
+		{"one path",
+			func(t *testing.T, rules ...tmtest.Rule) {
+				tmtest.RunFiles(t, []string{"testdata/basics/greetings.md"}, rules...)
+			},
+			[]string{"greetings.md"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var mu sync.Mutex
+			var got []string
+			tc.run(t, tmtest.Rule{
+				Match: "*/input",
+				Exercise: func(t *testing.T, c *tmtest.Case) {
+					c.Hunk("output").Check(shout(c.Trigger().Body()))
+					mu.Lock()
+					defer mu.Unlock()
+					// The case subtest's name is TestFileSubtestNames/<this>/<file>/<case>; the file is the second-to-last element.
+					parts := strings.Split(t.Name(), "/")
+					got = append(got, strings.Join(parts[2:len(parts)-1], "/"))
+				},
+			})
+			t.Cleanup(func() {
+				slices.Sort(got)
+				got = slices.Compact(got)
+				want := slices.Clone(tc.want)
+				slices.Sort(want)
+				if !slices.Equal(got, want) {
+					t.Errorf("file subtest names: got %q, want %q", got, want)
+				}
+			})
+		})
+	}
 }

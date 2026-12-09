@@ -74,8 +74,8 @@ func TestScenarios(t *testing.T) {
 		{
 			name: "TestChildNoRuleMatchesFile",
 			want: []string{
-				"--- PASS: TestChildNoRuleMatchesFile/testdata/basics/greetings.md",
-				"--- FAIL: TestChildNoRuleMatchesFile/testdata/schema/keys.md",
+				"--- PASS: TestChildNoRuleMatchesFile/basics/greetings.md",
+				"--- FAIL: TestChildNoRuleMatchesFile/schema/keys.md",
 				"testdata/schema/keys.md: no hunk matches any rule",
 				`testdata/schema/keys.md:7: hunk "intro/comment" is not used by any case`,
 			},
@@ -84,8 +84,8 @@ func TestScenarios(t *testing.T) {
 		{
 			name: "TestChildHunklessFile",
 			want: []string{
-				"--- PASS: TestChildHunklessFile/testdata/README.md",
-				"--- FAIL: TestChildHunklessFile/testdata/schema/keys.md",
+				"--- PASS: TestChildHunklessFile/README.md",
+				"--- FAIL: TestChildHunklessFile/schema/keys.md",
 				"testdata/schema/keys.md: no hunk matches any rule",
 				`rule 0 ("*/input") matched no hunk`,
 			},
@@ -95,8 +95,8 @@ func TestScenarios(t *testing.T) {
 			name: "TestChildRuleMatchesNothing",
 			want: []string{
 				"--- FAIL: TestChildRuleMatchesNothing ",
-				"--- PASS: TestChildRuleMatchesNothing/testdata/basics/greetings.md",
-				"--- PASS: TestChildRuleMatchesNothing/testdata/basics/farewells.md",
+				"--- PASS: TestChildRuleMatchesNothing/greetings.md",
+				"--- PASS: TestChildRuleMatchesNothing/farewells.md",
 				`rule 1 ("*/nope") matched no hunk`,
 			},
 			absent: []string{`rule 0`},
@@ -174,9 +174,9 @@ func TestScenarios(t *testing.T) {
 		// `go test -run` selecting one file of several: rules that match only in the other file go unmatched, and that is not a failure.
 		{
 			name:     "TestChildFilterOneFile",
-			pattern:  "^TestChildFilterOneFile$/testdata/basics/greetings",
+			pattern:  "^TestChildFilterOneFile$/basics",
 			wantPass: true,
-			want:     []string{"--- PASS: TestChildFilterOneFile/testdata/basics/greetings.md/hello"},
+			want:     []string{"--- PASS: TestChildFilterOneFile/basics/greetings.md/hello"},
 			absent:   []string{"keys.md", "matched no hunk"},
 		},
 		// `go test -run` selecting no file at all: every rule goes unmatched, and that is not a failure.

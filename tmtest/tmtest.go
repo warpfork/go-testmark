@@ -29,7 +29,8 @@
 // Every hunk matching the pattern is a trigger, and starts a case named by the hunk name minus its last segment; a hunk with no `/` names a case by its whole name.
 // Each case runs as a subtest named by the case name, in document order, and the rule's Exercise function gets the case.
 // A hunk matched by two rules, or a pattern like `greeting/*` that matches several hunks of one case, runs the case once per match, told apart by Go's `#01` subtest suffix.
-// Under Run and RunFiles the file is a subtest too, named by its path, so a case prints as `TestFixtures/testdata/basics.md/greeting` and `go test -run` with that name runs it alone.
+// Under Run and RunFiles the file is a subtest too, named by its path relative to the glob's directory (or to the directory the listed paths share),
+// so a case prints as `TestFixtures/basics.md/greeting`, `go test -run` with that name runs it alone, and `-run 'TestFixtures/.*/greeting'` runs it in every file.
 // From the Case, the trigger is Case.Trigger, a sibling is Case.Hunk("output"), and any hunk in the file is Case.DocHunk.
 // A case may call t.Parallel.
 //
@@ -95,7 +96,9 @@ func RunFile(t *testing.T, path string, rules ...Rule) {
 	r.reportUnmatchedRules(t)
 }
 
-// RunFiles is RunFile over each path, each as a subtest of t named by the path, in parallel.
+// RunFiles is RunFile over each path, each as a subtest of t, in parallel.
+// The subtest is named by the path with the longest directory prefix all the paths share removed,
+// so a single directory's files are named by their base names.
 // The matched-nothing check for rules is across all files, not per file.
 // An empty list fails.
 func RunFiles(t *testing.T, paths []string, rules ...Rule) {
@@ -103,11 +106,32 @@ func RunFiles(t *testing.T, paths []string, rules ...Rule) {
 	if len(paths) == 0 {
 		t.Fatal("no files to run")
 	}
+	runFiles(t, paths, commonDir(paths), rules)
+}
+
+// Run is RunFiles over every path matching fileGlob, a filepath.Glob pattern.  A glob matching no file fails.
+// The file subtests are named by the path relative to the glob's literal directory part:
+// `testdata/*.md` names them `greeting.md`; `fixtures/*/cases.md` names them `trees/cases.md`.
+func Run(t *testing.T, fileGlob string, rules ...Rule) {
+	t.Helper()
+	paths, err := filepath.Glob(fileGlob)
+	if err != nil {
+		t.Fatalf("bad file glob %q: %v", fileGlob, err)
+	}
+	if len(paths) == 0 {
+		t.Fatalf("no file matches %q", fileGlob)
+	}
+	runFiles(t, paths, globDir(fileGlob), rules)
+}
+
+// runFiles runs each path as a parallel subtest named by the path minus the given prefix.
+func runFiles(t *testing.T, paths []string, prefix string, rules []Rule) {
+	t.Helper()
 	r := newRun(t, rules)
 	t.Cleanup(func() { r.reportUnmatchedRules(t) })
 	for _, p := range paths {
 		entered := false
-		t.Run(p, func(t *testing.T) {
+		t.Run(strings.TrimPrefix(p, prefix), func(t *testing.T) {
 			entered = true
 			t.Parallel()
 			r.file(t, p)
@@ -118,17 +142,24 @@ func RunFiles(t *testing.T, paths []string, rules ...Rule) {
 	}
 }
 
-// Run is RunFiles over every path matching fileGlob, a filepath.Glob pattern.  A glob matching no file fails.
-func Run(t *testing.T, fileGlob string, rules ...Rule) {
-	t.Helper()
-	paths, err := filepath.Glob(fileGlob)
-	if err != nil {
-		t.Fatalf("bad file glob %q: %v", fileGlob, err)
+// globDir is the literal directory part of a glob pattern: everything up to and including the last separator before its first metacharacter.
+func globDir(pattern string) string {
+	literal := pattern
+	if i := strings.IndexAny(pattern, `*?[\`); i >= 0 {
+		literal = pattern[:i]
 	}
-	if len(paths) == 0 {
-		t.Fatalf("no file matches %q", fileGlob)
+	return literal[:strings.LastIndexAny(literal, `/\`)+1]
+}
+
+// commonDir is the longest directory prefix (separator included) that every path shares; empty if there is none.
+func commonDir(paths []string) string {
+	prefix := paths[0]
+	for _, p := range paths[1:] {
+		for !strings.HasPrefix(p, prefix) {
+			prefix = prefix[:len(prefix)-1]
+		}
 	}
-	RunFiles(t, paths, rules...)
+	return prefix[:strings.LastIndexAny(prefix, `/\`)+1]
 }
 
 // run is one invocation of Run, RunFile, or RunFiles: the rules, and how many hunks each has matched across files.
