@@ -73,7 +73,7 @@ func (h *Hunk) Body() string {
 	return h.h.Body()
 }
 
-// InfoString is the text after the opening fence's backticks, trimmed.
+// InfoString is the text after the opening fence's first three backticks, trimmed.
 // On a none hunk, t.Fatalf.
 func (h *Hunk) InfoString() string {
 	h.c.t.Helper()

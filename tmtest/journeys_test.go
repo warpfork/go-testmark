@@ -1,6 +1,6 @@
 package tmtest_test
 
-// The user journeys from the API draft, as written there, modulo the import path, the fixture paths,
+// The user journeys the package was designed around, as test files a user would write, modulo the fixture paths
 // and the placeholder functions (in placeholders_test.go).
 // These are the contract: if one of them stops compiling or passing, the package has drifted.
 

@@ -71,7 +71,7 @@ type HunkSpan struct {
 	Hunk      *Hunk
 	LineOpen  int // The annotation line.
 	LineBody  int // The first content line; equals LineClose for an empty hunk.
-	LineClose int // The closing fence.
+	LineClose int // The first line after the body; for a fenced hunk, the closing fence.
 }
 
 // Hunk is one named data block, or a none hunk standing in for a name the document lacks.
@@ -102,7 +102,7 @@ func (h *Hunk) Body() string {
 	return h.body
 }
 
-// InfoString is the text after the opening fence's backticks, trimmed.  Usually a syntax hint; testmark gives it no meaning.
+// InfoString is the text after the opening fence's first three backticks, trimmed.  Usually a syntax hint; testmark gives it no meaning.
 // Panics with *ErrorNoSuchHunk on a none hunk.
 func (h *Hunk) InfoString() string {
 	h.mustExist()
