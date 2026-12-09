@@ -41,7 +41,8 @@
 // Every hunk in a file must be used by some case: as a trigger, or read through the Case, or checked.
 // After a file's cases finish, each unused hunk fails the file's test with its line number,
 // so an expectation nothing reads cannot rot unnoticed.
-// A file in which no hunk matches any rule fails, and a rule that matches no hunk in any file fails, so a typo in a pattern cannot pass by running nothing.
+// A file with hunks of which none matches any rule fails, and a rule that matches no hunk in any file fails, so a typo in a pattern cannot pass by running nothing.
+// A file with no hunks at all passes with no cases, so a README beside the fixtures is fine.
 // Under a `go test -run` filter that leaves out some case or file, the two checks that the left-out tests would have satisfied are skipped:
 // a file with a filtered-out case does not report unused hunks, and a run with any filtered-out test does not report unmatched rules.
 //
@@ -196,7 +197,9 @@ func (r *run) file(t *testing.T, path string) {
 		}
 	})
 	cases := r.match(t, f)
-	if len(cases) == 0 {
+	// A file with no hunks at all (a README among the fixtures) has nothing to match and passes;
+	// a rule that matches nothing anywhere still fails the run, which is what catches a glob typo.
+	if len(cases) == 0 && doc.Len() > 0 {
 		t.Errorf("%s: no hunk matches any rule", path)
 	}
 	for _, c := range cases {

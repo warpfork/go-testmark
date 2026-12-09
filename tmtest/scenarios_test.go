@@ -79,6 +79,16 @@ func TestScenarios(t *testing.T) {
 			absent: []string{"matched no hunk"},
 		},
 		{
+			name: "TestChildHunklessFile",
+			want: []string{
+				"--- PASS: TestChildHunklessFile/testdata/README.md",
+				"--- FAIL: TestChildHunklessFile/testdata/schema/keys.md",
+				"testdata/schema/keys.md: no hunk matches any rule",
+				`rule 0 ("*/input") matched no hunk`,
+			},
+			absent: []string{"README.md: no hunk"},
+		},
+		{
 			name: "TestChildRuleMatchesNothing",
 			want: []string{
 				"--- FAIL: TestChildRuleMatchesNothing ",
@@ -492,4 +502,13 @@ func runFilesWithDistinctRules(t *testing.T) {
 			Exercise: func(t *testing.T, c *tmtest.Case) {},
 		},
 	)
+}
+
+// A file with no hunks beside one whose hunks no rule matches: the first is fine, the second fails.
+func TestChildHunklessFile(t *testing.T) {
+	child(t)
+	tmtest.RunFiles(t, []string{"testdata/README.md", "testdata/schema/keys.md"}, tmtest.Rule{
+		Match:    "*/input",
+		Exercise: func(t *testing.T, c *tmtest.Case) {},
+	})
 }
