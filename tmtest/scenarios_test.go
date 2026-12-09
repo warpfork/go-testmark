@@ -54,6 +54,9 @@ func TestScenarios(t *testing.T) {
 			want: []string{
 				"--- FAIL: TestChildCheckMissingHunk/hello",
 				`testdata/basics/greetings.md: case "hello": no hunk "hello/nope" to check against`,
+				"the value was:\n",
+				"\tbuild failed:\n",
+				"\tline 2\n",
 			},
 			absent: []string{"unreachable"},
 		},
@@ -302,7 +305,7 @@ func TestChildCheckMissingHunk(t *testing.T) {
 		Match: "*/input",
 		Exercise: func(t *testing.T, c *tmtest.Case) {
 			c.Hunk("output").Check(shout(c.Trigger().Body()))
-			c.Hunk("nope").Check("x")
+			c.Hunk("nope").Check("build failed:\nline 2")
 			t.Log("unreachable")
 		},
 	})

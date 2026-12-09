@@ -1,6 +1,7 @@
 package tmtest
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/warpfork/go-testmark/v2/document"
@@ -97,12 +98,13 @@ func (h *Hunk) Line() int {
 // Under TESTMARK_REGEN a mismatch is staged for writing back, and returns true.
 // Staging does not change what Body returns; a case that reads a hunk it also checks sees the old text until the next run.
 // A second Check of one hunk with a different value is t.Error in either mode.
-// On a none hunk, t.Fatalf.
+// On a none hunk, t.Fatalf, showing the value: a case whose tool failed when no `error` hunk was expected gets to see why.
 func (h *Hunk) Check(actual string) bool {
 	t := h.c.t
 	t.Helper()
 	if !h.h.Exists() {
-		t.Fatalf("%s: case %q: no hunk %q to check against (regen fills a block but never creates one; add an empty block)", h.c.file.path, h.c.name, h.h.Name())
+		t.Fatalf("%s: case %q: no hunk %q to check against (regen fills a block but never creates one; add an empty block); the value was:\n%s",
+			h.c.file.path, h.c.name, h.h.Name(), indent(document.NormalizeBody(actual)))
 	}
 	if err := h.c.file.chk.Check(h.h.Name(), actual); err != nil {
 		t.Errorf("%s:%d: %v", h.c.file.path, h.h.Line(), err)
@@ -116,4 +118,12 @@ func (h *Hunk) mustExist() {
 		h.c.t.Helper()
 		h.c.t.Fatalf("%s: case %q: no hunk %q", h.c.file.path, h.c.name, h.h.Name())
 	}
+}
+
+// indent prefixes each line with a tab, so a multi-line value reads as a block under the message that introduces it.
+func indent(text string) string {
+	if text == "" {
+		return "\t(empty)\n"
+	}
+	return "\t" + strings.ReplaceAll(strings.TrimSuffix(text, "\n"), "\n", "\n\t") + "\n"
 }
