@@ -76,3 +76,6 @@ type ErrorNoSuchHunk struct{ Name string }
 func (e *ErrorNoSuchHunk) Error() string {
 	return fmt.Sprintf("no hunk %q", e.Name)
 }
+
+// Hunk is the name, so that one `interface{ Hunk() string }` target covers this and every error of the patch and check tiers.
+func (e *ErrorNoSuchHunk) Hunk() string { return e.Name }

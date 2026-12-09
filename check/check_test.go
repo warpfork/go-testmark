@@ -135,12 +135,14 @@ func TestCheck(t *testing.T) {
 }
 
 // Every error Check returns is reachable through errors.As with the three documented targets, and the two of this package satisfy CheckError.
+// All three name their hunk, so one interface target covers everything Check returns.
 func TestCheckErrorTypes(t *testing.T) {
 	chk := check.NewWithMode(mustParse(t, threeHunks), false)
 	var mismatch *check.CheckErrorMismatch
 	var conflict *check.CheckErrorConflict
 	var noSuch *document.ErrorNoSuchHunk
 	var sum check.CheckError
+	var named interface{ Hunk() string }
 
 	err := chk.Check("b", "x\n")
 	if !errors.As(err, &mismatch) || !errors.As(err, &sum) || sum.Hunk() != "b" {
@@ -151,7 +153,7 @@ func TestCheckErrorTypes(t *testing.T) {
 		t.Errorf("conflict: %#v", err)
 	}
 	err = chk.Check("nope", "y\n")
-	if !errors.As(err, &noSuch) || noSuch.Name != "nope" {
+	if !errors.As(err, &noSuch) || noSuch.Name != "nope" || !errors.As(err, &named) || named.Hunk() != "nope" {
 		t.Errorf("no such hunk: %#v", err)
 	}
 }
