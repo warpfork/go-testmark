@@ -21,6 +21,12 @@ func (c *Case) Name() string {
 	return c.name
 }
 
+// Path is the fixture file's path as given to Run, RunFile, or RunFiles.
+// For messages, and for the state a harness keeps across files itself (a uniqueness check on case names, say).
+func (c *Case) Path() string {
+	return c.file.path
+}
+
 // Trigger is the hunk that matched the rule.
 func (c *Case) Trigger() *Hunk {
 	return &Hunk{c: c, h: c.trigger}

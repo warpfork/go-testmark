@@ -50,6 +50,7 @@ func TestCaseAccessors(t *testing.T) {
 		Match: "*/input",
 		Exercise: func(t *testing.T, c *tmtest.Case) {
 			seen[c.Name()] = true
+			expect(t, "path", c.Path(), "testdata/basics/greetings.md")
 			trigger := c.Trigger()
 			expect(t, "trigger name", trigger.Name(), c.Name()+"/input")
 			expect(t, "trigger exists", trigger.Exists(), true)
