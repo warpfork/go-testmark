@@ -35,7 +35,7 @@ func (e *CheckErrorMismatch) Error() string {
 	return fmt.Sprintf("mismatch in hunk %q:\n%s(TESTMARK_REGEN=1 accepts the actual output)", e.Name, Diff(e.Expected, e.Actual))
 }
 func (e *CheckErrorConflict) Error() string {
-	return fmt.Sprintf("hunk %q checked twice with different values (a harness bug):\n%s", e.Name, diff(e.Earlier, e.Later, "earlier", "later"))
+	return fmt.Sprintf("hunk %q checked twice with different values:\n%s", e.Name, diff(e.Earlier, e.Later, "earlier", "later"))
 }
 
 func (e *CheckErrorMismatch) Hunk() string { return e.Name }

@@ -164,7 +164,7 @@ func TestCheckErrorMessages(t *testing.T) {
 		t.Errorf("mismatch message:\n got %q\nwant %q", got, want)
 	}
 	err = chk.Check("b", "b1\ny\n")
-	want = "hunk \"b\" checked twice with different values (a harness bug):\n--- earlier\n+++ later\n@@ -1,2 +1,2 @@\n b1\n-x\n+y\n"
+	want = "hunk \"b\" checked twice with different values:\n--- earlier\n+++ later\n@@ -1,2 +1,2 @@\n b1\n-x\n+y\n"
 	if got := err.Error(); got != want {
 		t.Errorf("conflict message:\n got %q\nwant %q", got, want)
 	}
