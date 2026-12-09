@@ -1,5 +1,3 @@
-module github.com/warpfork/go-testmark
+module github.com/warpfork/go-testmark/v2
 
 go 1.23
-
-require github.com/warpfork/go-fsx v0.3.0

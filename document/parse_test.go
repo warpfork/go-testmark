@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/warpfork/go-testmark/document"
+	"github.com/warpfork/go-testmark/v2/document"
 )
 
 type expectedHunk struct {
