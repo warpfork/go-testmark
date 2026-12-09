@@ -72,28 +72,57 @@ func TestDiff(t *testing.T) {
 	}
 }
 
-// A small change in a big body must not cost a full LCS table over the whole body.
-// Allocations are the measure: the table is one slice per line, so the unstripped version is tens of thousands here, and the stripped one about twenty.
-func TestDiffBigBodySmallChange(t *testing.T) {
-	const n = 10000
-	var a, b strings.Builder
-	for i := 1; i <= n; i++ {
-		fmt.Fprintf(&a, "line %d\n", i)
-		if i == 5000 {
-			b.WriteString("changed\n")
-		} else {
-			fmt.Fprintf(&b, "line %d\n", i)
+// The search must cost memory linear in the body, whatever the shape of the change.
+// Allocations are the measure: the quadratic table this replaced was one slice per line.
+func TestDiffMemoryIsLinear(t *testing.T) {
+	const n = 8000
+	numbered := func(skip func(i int) (string, bool)) string {
+		var sb strings.Builder
+		for i := 1; i <= n; i++ {
+			if line, ok := skip(i); ok {
+				sb.WriteString(line)
+				continue
+			}
+			fmt.Fprintf(&sb, "line %d\n", i)
 		}
+		return sb.String()
 	}
-	var got string
-	allocs := testing.AllocsPerRun(1, func() {
-		got = diff(a.String(), b.String(), "expected", "actual")
-	})
-	if allocs > 100 {
-		t.Errorf("diff of a %d-line body with one changed line made %v allocations", n, allocs)
+	plain := numbered(func(int) (string, bool) { return "", false })
+	cases := []struct {
+		name     string
+		expected string
+		actual   string
+		want     string // The expected diff, or empty to check only that one is produced.
+	}{
+		{"one line changed in the middle",
+			plain,
+			numbered(func(i int) (string, bool) { return "changed\n", i == 5000 }),
+			diffHeader + "@@ -4997,7 +4997,7 @@\n line 4997\n line 4998\n line 4999\n-line 5000\n+changed\n line 5001\n line 5002\n line 5003\n"},
+		{"changed at both ends, as a header and trailer would be",
+			"header 1\n" + plain + "trailer 1\n",
+			"header 2\n" + plain + "trailer 2\n",
+			diffHeader + "@@ -1,4 +1,4 @@\n-header 1\n+header 2\n line 1\n line 2\n line 3\n" +
+				"@@ -7999,4 +7999,4 @@\n line 7998\n line 7999\n line 8000\n-trailer 1\n+trailer 2\n"},
+		{"wholesale rewrite",
+			plain,
+			numbered(func(i int) (string, bool) { return fmt.Sprintf("other %d\n", i), true }),
+			""},
 	}
-	want := diffHeader + "@@ -4997,7 +4997,7 @@\n line 4997\n line 4998\n line 4999\n-line 5000\n+changed\n line 5001\n line 5002\n line 5003\n"
-	if got != want {
-		t.Errorf("\n got %q\nwant %q", got, want)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got string
+			allocs := testing.AllocsPerRun(1, func() {
+				got = diff(tc.expected, tc.actual, "expected", "actual")
+			})
+			if allocs > 100 {
+				t.Errorf("diff of a %d-line body made %v allocations", n, allocs)
+			}
+			if tc.want != "" && got != tc.want {
+				t.Errorf("\n got %q\nwant %q", got, tc.want)
+			}
+			if tc.want == "" && got == "" {
+				t.Errorf("no diff produced")
+			}
+		})
 	}
 }
