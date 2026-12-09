@@ -12,7 +12,7 @@ Do you want to be able to display those fixtures and examples in the middle of t
 
 You're looking for `testmark`.  And you found it.
 
-This is `go-testmark`, a library implementing a parser (and patcher!) for the `testmark` format,
+This is `go-testmark`, a library implementing a parser, a patcher, and a test runner for the `testmark` format,
 which is itself a subset of markdown that you can use anywhere you're already using markdown.
 
 It'll make your code blocks sing.
@@ -30,17 +30,13 @@ Read on:
 	- [rust-testmark](#rust-testmark)
 	- [python-testmark](#python-testmark)
 	- [your-language-here-testmark](#your-language-here-testmark)
-- [The go-testmark Library](#this-is-go-testmark)
-	- [Features](#features)
-		- [Parsing](#parsing)
-		- [Walking](#walking-and-indexing)
-		- [Patching](#patching)
-		- [Writing](#writing)
-		- [Autopatching](#autopatching)
-	- [Examples](#examples)
-		- [Examples in the Wild](#examples-in-the-wild)
-	- [Extensions](#extensions)
-		- [The `testexec` Convention](#the-testexec-convention)
+- [Using go-testmark](#using-go-testmark)
+	- [The workflow](#the-workflow)
+	- [tmtest: fixture files as subtests](#tmtest-fixture-files-as-subtests)
+	- [check: compare or regenerate, in a loop you own](#check-compare-or-regenerate-in-a-loop-you-own)
+	- [patch: rewrite hunks from a tool](#patch-rewrite-hunks-from-a-tool)
+	- [document: read hunks](#document-read-hunks)
+- [Migrating from v1](#migrating-from-v1)
 - [License](#license)
 - [Acknowledgements](#acknowledgements)
 
@@ -175,148 +171,112 @@ See [README_parsing](README_parsing.md) for a guide.
 Send us a note (or a PR to this list!) when you publish it!
 
 
-This is go-testmark
--------------------
+Using go-testmark
+-----------------
 
-This is a golang library that implements a parser, a patcher, and a writer for the testmark format.
-
-You should be able to look at the [godoc](https://pkg.go.dev/github.com/warpfork/go-testmark) for about five seconds and figure it out.  There's not much to it.
-
-### Features
-
-#### parsing
-
-`go-testmark` can parse any markdown file and look for testmark data hunks.
-
-When you've parsed a testmark file, you can iterate over all the data hunks in it, and see their names, or look up them up by name.
-
-Parsing works in the simplest way possible.
-It only looks at the code blocks tagged as testmark.
-(It actually ignores the actual markdown content as completely as possible.
-Simple is good.  And it turns out it's possible to parse testmark data out,
-and even later support patching the testmark data blocks, without a complete markdown parser.)
-
-#### walking and indexing
-
-You can range linearly over the slice of parsed hunks in a `Document` once you've parsed it.
-
-Each hunk has a name (from the testmark comment),
-a body (the blob from inside the code block),
-and optionally may have the code block's tag (if any; usually this is already used by other people, for syntax highlighting indicators).
-
-If you use hunk names that look like filesystem paths (e.g. "foo/bar/baz", with slashes),
-you can also get an indexed view that lets you easily walk it as if it was directories.
-Just call [Document.BuildDirIndex](https://pkg.go.dev/github.com/warpfork/go-testmark#Document.BuildDirIndex).
-("Directories" for names with many segments will be created implicitly; it's very low friction.)
-
-Once you've built a directory index, you can range over `DirEnt` either as an ordered list of its contents,
-or look things up by path segment like a map.
-
-#### patching
-
-When using the patch operation, the markdown you wrote will be maintained by the operation; only the testmark data blocks change.
-(No markdown gets reformated; nothing tries to normalize anything.  Whatever you write is safe.
-Use whatever other markdown extensions you like; we're not gonna error if there's something fancy we didn't expect.  It's chill.)
-
-Patching is _really_ simple.  It looks like this:
-
-```go
-doc, err := testmark.ReadFile("example.md")
-doc = testmark.Patch(doc,
-	testmark.Hunk{Name: "more-data", BlockTag: "text", Body: []byte("you have been...\nreplaced.\nand gotten\nrather longer.")},
-	testmark.Hunk{Name: "this-is-the-data-name", BlockTag: "", Body: []byte("this one gets shorter.")},
-	testmark.Hunk{Name: "this-one-is-new", BlockTag: "json", Body: []byte(`{"hayo": "new data!"}`)},
-	testmark.Hunk{Name: "so-is-this", BlockTag: "json", Body: []byte(`{"appending": "is fun"}`)},
-)
-fmt.Printf("%s", doc.String())
+```
+go get github.com/warpfork/go-testmark/v2
 ```
 
-(That's real code from our tests, and it applies on the `example.md` file in the [testdata](testdata) directory.)
+Here's a whole test file.
+Every hunk named `SOMETHING/input` in any markdown file under `testdata/` becomes a subtest:
+the hunk's body goes into your tool, and what comes out is checked against the hunk named `SOMETHING/output`.
 
-#### writing
+```go
+package mytool_test
 
-`go-testmark` can write back out a document that it's holding in memory.
+import (
+	"testing"
 
-You'll produce these by parsing, and by patching.
+	"github.com/warpfork/go-testmark/v2/tmtest"
+)
 
-It's not really encouraged to try to create a new document purely via the `go-testmark` APIs.
-We don't offer any APIs for writing and formatting markdown _outside_ of the testmark data blocks;
-it's better to just write that yourself, in an editor or with other tools fit for the purpose.
+func TestFixtures(t *testing.T) {
+	tmtest.Run(t, "testdata/*.md", tmtest.Rule{
+		Match: "*/input",
+		Exercise: func(t *testing.T, c *tmtest.Case) {
+			c.Hunk("output").Check(mytool.Run(c.Trigger().Body()))
+		},
+	})
+}
+```
 
-(You probably can start with an empty document and just patch hunk into it, and it'll be fine.
-It's just dubious if you'll really want to do that in practice.)
+Adding a case is adding two blocks to a markdown file.
 
-#### autopatching
+### the workflow
 
-`go-testmark` supports automatically regenerating fixtures.
+Write the input, and an empty block for the output to go in:
 
-Use the `-testmark.regen` flag during testing.  E.g., `go test ./... -testmark.regen`.
+```
+	[testmark]:# (greeting/input)
+	```text
+	hello, world
+	```
 
-If you're using [extensions](#extensions) like [testexec](#the-testexec-convention), it'll automatically do the right thing for you.
-If you're writing your own tests, you will need to wire up patching and check the [Regen flag](https://pkg.go.dev/github.com/warpfork/go-testmark#Regen)
-in order to take advantage of this.  (Testmark can't read your mind on data sources and what should be patched unfortunately.)
+	[testmark]:# (greeting/output)
+	```text
+	```
+```
 
-Use this kind of regeneration when you make a change to code and would rather review the result via
-something like `git diff` instead of editing the fixture content manually.
-It's a huge timesaver.
+Run `go test`.  It fails, and shows a diff of what your tool produced against the empty block.
 
-It's also great for just making blank hunks and filling them in the first time, quickly and easily.
+Run `TESTMARK_REGEN=1 go test`.  The output gets written into the block.
 
-### Examples
+Read it with `git diff`.  If it's right, commit it.
 
-Check out the [`patch_test.go`](patch_test.go) file for an example of what updating a testmark file looks like with this library.
+Later, when the tool's output changes on purpose, it's the same: regen, read the diff, commit.
+The diff is the review.
 
-#### Examples in the Wild
+Regen fills blocks; it never creates them, so a typo in a hunk name is reported rather than materialized.
 
-Check out how the IPLD project uses testmark:
+### tmtest: fixture files as subtests
 
-- This document is both prose documentation for humans, and full of testmark data (using directory naming conventions for the hunk names, too):
-  [ipld/specs/selectors/selector-fixtures-1](https://github.com/ipld/ipld/blob/17fd0efb695eb4933a68ca55d48c8e1dd765734b/specs/selectors/fixtures/selector-fixtures-1.md)
-- This code reads that document, and in a handful of lines, iterates over the "directories" of hunks, and then plucks data out of them:
-  [go-ipld/selector/spec_test.go](https://github.com/ipld/go-ipld-prime/blob/5c39e6803594f599a85d2545ad72faf584bf6f19/traversal/selector/spec_test.go#L29-L39)
+[`tmtest`](https://pkg.go.dev/github.com/warpfork/go-testmark/v2/tmtest) is the package in the test above, and the only one most tests import.
+It parses each file, matches rules to hunks, runs each case as a subtest, and writes the file back under `TESTMARK_REGEN`.
+A case can read and check as many hunks as it likes, and an optional hunk is `c.Hunk("trace").Exists()`.
+It fails closed: a hunk no case uses, a file whose hunks no rule matches, and a rule that matches nothing are each failures, so a typo can't pass by running nothing.
+[`testdata/cases.md`](testdata/cases.md) is a fixture of that shape, and [`example_test.go`](example_test.go) runs it.
+For a layout one glob doesn't reach (fixtures in several directories, say), `RunFiles` takes a list of paths you build yourself.
 
-### Extensions
+### check: compare or regenerate, in a loop you own
 
-Testmark can be "extended" by giving behaviors to certain conventions of data hunk names.
-(These aren't changing the serial format at all -- just decorating it with behaviors, by writing reusable test code against a naming convention.)
+Import [`check`](https://pkg.go.dev/github.com/warpfork/go-testmark/v2/check) when your cases come from somewhere other than a fixture file's hunks (a Go table, say) and only the expectations live in markdown.
+A `Checker` wraps one document; `Check(name, actual)` returns an error carrying a diff, or under `TESTMARK_REGEN` stages the new body instead; `WriteBack` writes the file.
+You own the loop, the cleanup, and the reporting; the package doc shows the wiring.
 
-It's easy to build these kinds of extensions and conventions on top of a testmark library.
-They don't need to be integrated!  You can develop your reusable test code wherever and however you want.
+### patch: rewrite hunks from a tool
 
-As a general rule, an "extension" tends to take the form of a function,
-and it simply takes a parsed testmark document as a parameter,
-and optionally a patch accumulator object (or just a filename).
-You have to call the extension yourself in your test code.
-(This means there's no plugin arcitecture to worry about.
-You also never need to fear an extension giving magic special meaning to a hunk name that you didn't expect.
-You just... call the code you want, and that's it.)
+Import [`patch`](https://pkg.go.dev/github.com/warpfork/go-testmark/v2/patch) for a program that computes hunk contents and writes them back, outside of any test.
+Stage bodies into an `Accumulator` (`Stage` for a hunk the document has, `StageNew` for one it lacks), then `Apply` gives the document's new text.
+Everything that isn't a staged body passes through byte-for-byte, so your prose stays exactly as you wrote it.
 
-Some testmark libraries may also bundle some extensions (for convenience),
-and try to form relatively well-known conventions.
-We have at least one of these in go-testmark; see below.
+### document: read hunks
 
-#### The `testexec` Convention
-
-The "testexec" convention is for testing CLI programs quickly and conveniently.
-
-Long story short: you make a hunk called `mytest/script` and put commands in it,
-and a hunk called `mytest/output` and put the expected output in it, and you're already good to go.
-
-(No, this is not enabled by default.  You'll have to call a function in your test code explicitly to use this behavior.)
-
-There's a bunch more features too, like ways to check exit codes,
-ways to check stdout and stderr streams separately,
-ways to populate fixture filesystems (using hunks like `mytest/fs/dirname/filename.ext`), etc.
-
-See that package, and its additional [README](./testexec/README.md), for more details!
+Import [`document`](https://pkg.go.dev/github.com/warpfork/go-testmark/v2/document), or the module's [root package](https://pkg.go.dev/github.com/warpfork/go-testmark/v2) which re-exports it, to read a file and nothing more.
+`ReadFile` gives a `Document`; `Hunks()` ranges over it in document order, and `Hunk(name)` looks one up.
+Parsing fails closed: anything that looks like testmark but isn't well-formed is an error, not a skipped hunk.
 
 
-Changelog
----------
+Migrating from v1
+-----------------
 
-Mostly the go-testmark package has been remarkly stable.  There are a series of tagged releases, but mostly they are small feature additions.  Using the latest version is always best.
+v2 is a new module path, `github.com/warpfork/go-testmark/v2`, split into the packages above; the `v0.x` tags keep serving v1.
+Most v1 test harnesses were a loop over `BuildDirIndex` with a check of the regen flag, and in v2 that whole harness is the `tmtest` test above.
+Everything else maps like so:
 
-There's one exception: in `v0.11.0` we do have an API change.  One type gained a pointer, which was previously mostly passed by struct.  If you update code across that version, you may find you also need to add some asterisks: `DirEnt` -> `*DirEnt`.  For many usages, though, the change may not appear syntactically at all (the `:=` often covers up where it might have been necessary!).
+| v1 | v2 |
+| --- | --- |
+| `testmark.Parse`, `testmark.ReadFile` | same names, in `document` and in the root package |
+| `Document.DataHunks` | `Document.Hunks()` |
+| `Document.HunksByName[name]` | `Document.Hunk(name)`, which never returns nil; `Exists()` replaces the map's `ok` |
+| `Hunk.Name`, `Hunk.Body`, `Hunk.InfoString` fields | `Name()`, `Body()`, `InfoString()` methods; `Body()` is a `string` |
+| `testmark.Patch(doc, hunks...)` | `patch.Accumulator` (`Stage`, `StageNew`) and `patch.Apply` |
+| `PatchAccumulator.WriteFileWithPatches` | `check.Checker.WriteBack` |
+| the `-testmark.regen` flag and `testmark.Regen` | the `TESTMARK_REGEN` environment variable; `check.RegenMode()` reads it |
+| `suite.Manager` | `tmtest.Run` |
+| `Document.BuildDirIndex`, `DirEnt` | `tmtest.Case`: the directory is the case, and `c.Hunk("output")` is its entry |
+| `testexec`, `fs` | removed; no replacement |
+
 
 
 License

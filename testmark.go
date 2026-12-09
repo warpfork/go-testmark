@@ -1,79 +1,59 @@
+// Package testmark reads, checks, and rewrites testmark documents: named data blocks in markdown, used as test fixtures.
+//
+// A testmark hunk is a fenced code block with an annotation line just above it, which names it:
+//
+//	[testmark]:# (greeting/input)
+//	```text
+//	hello, world
+//	```
+//
+// Everything else in the file is prose, for the humans reading it.
+// Hunk names are paths by convention: `greeting/input` and `greeting/output` are the two halves of the case `greeting`.
+//
+// The module is one package per tier, each importing the one below; import the highest tier that does your job:
+//
+//   - [github.com/warpfork/go-testmark/v2/tmtest] runs every case in a fixture file as a subtest, with regeneration built in.  Most tests want only this.
+//   - [github.com/warpfork/go-testmark/v2/check] compares a value against a hunk, or regenerates the hunk from it, for harnesses that own their own test loop.
+//   - [github.com/warpfork/go-testmark/v2/patch] stages new hunk bodies and splices them into the document text, for tools that rewrite fixtures.
+//   - [github.com/warpfork/go-testmark/v2/document] parses a document into hunks, for reading only.
+//
+// This package re-exports the document tier's entry points ([Parse], [ReadFile], [Document], [Hunk]), so reading needs one import and no choice.
+//
+// A whole test file, using tmtest:
+//
+//	func TestFixtures(t *testing.T) {
+//		tmtest.Run(t, "testdata/*.md", tmtest.Rule{
+//			Match: "*/input",
+//			Exercise: func(t *testing.T, c *tmtest.Case) {
+//				c.Hunk("output").Check(mytool.Run(c.Trigger().Body()))
+//			},
+//		})
+//	}
+//
+// Write `greeting/input` with data and `greeting/output` as an empty block.
+// `go test` fails with a diff of what the tool produced against the empty expectation.
+// `TESTMARK_REGEN=1 go test` writes the tool's output into the block instead.
+// `git diff` is the review.
+//
+// The examples of this package show each tier in use; the file holding them, example_test.go, also runs a test of that shape against testdata/cases.md.
 package testmark
 
-type Document struct {
-	// The whole thing, complete, but split into lines.
-	// We always save this, because if we are going to write this document back out,
-	// it's going to be by patching this.  (We don't try to understand, much less normalize, a full markdown AST!)
-	// May be nil if this document is the result of Patch operations rather than Parse.
-	Original []byte
+import (
+	"github.com/warpfork/go-testmark/v2/document"
+)
 
-	// The document, sliced into lines.  Shares backing memory with Original, if Original is non-nil.
-	// Useful because we made it during parse anyway, and it can save us a lot of work during edits.
-	Lines [][]byte
+// Document is [document.Document]: an immutable parsed view of one markdown document.
+type Document = document.Document
 
-	// Each data hunk.
-	// Contains just offset information, and the parsed name header.
-	// Is in order of hunk appearance.
-	DataHunks []DocHunk
+// Hunk is [document.Hunk]: one named data block, or a none hunk standing in for a name the document lacks.
+type Hunk = document.Hunk
 
-	// Like it says on the tin.
-	HunksByName map[string]DocHunk
-
-	// An index over the hunks, which treats their names as if they were unix-style paths --
-	// meaning they're split by slashes, and each segment is considered a directory.
-	// You must call the `BuildDirIndex()` function to cause this to be populated.
-	DirEnt *DirEnt
+// Parse is [document.Parse]: it reads testmark hunks out of markdown source, and fails closed on anything malformed.
+func Parse(src []byte) (*Document, error) {
+	return document.Parse(src)
 }
 
-// DocHunk is the Document's internal idea of where hunks are.
-type DocHunk struct {
-	// Index into Document.OriginalLines where the comment block is found.
-	// The code block indicator is necessarily is the following line,
-	// and the code block body one line after that.
-	// N.B. zero-indexed.  You probably want to +1 before printing to a human.
-	LineStart int
-
-	// Index into Document.OriginalLines that contains the closing code block indicator.
-	LineEnd int
-
-	Hunk
-}
-
-// Hunk is a simple tuple of hunk name string and body bytes.
-// Optionally, it may also have a BlockTag (which is whatever markdown has in the code block; usually, in practice, this is used to state a syntax for highlighting, which does not have much to do with testmark.)
-type Hunk struct {
-	// The hunk name (e.g. whatever comes after `[testmark]:# ` and before any more whitespace).
-	// Cannot be empty.
-	Name string
-
-	// The code block syntax hint (or more literally: anything that comes after the triple-tick that starts the code block).
-	// Usually we don't encourage use of this much in testmark, but it's here.  Can be empty.
-	InfoString string
-
-	// The full body of the hunk, as bytes.
-	// (This is *still* a subslice of Document.Original, if this hunk was created by Parse, but probably a unique slice otherwise.)
-	//
-	// When produced by Parse, the Body has been normalized to have '\n' linebreaks if it originally contained '\r\n'.
-	// This is meant as a practical conceit to the fact some systems in the Windows ecosystem tend to mutate documents when checking them out of version control,
-	// and thus testmark finds it practical to pave that back out that again rather than making it an application-level problem.
-	// (If such a normalization had to be applied, the earlier coment about subslicing of Document.Original probably no longer applies.)
-	Body []byte
-}
-
-// DirEnt describes an index over hunks in a document that acts much like a filesystem.
-// See Document.BuildDirIndex for details.
-type DirEnt struct {
-	// The name of just this path segment.
-	// (Note that if there's a Hunk in this DirEnt, its name may be different -- it still has the *full* path name.)
-	Name string
-
-	// The fullpath
-	Path string
-
-	// A hunk, or nil.
-	Hunk *Hunk
-
-	// Children, recursively.
-	Children     map[string]*DirEnt
-	ChildrenList []*DirEnt
+// ReadFile is [document.ReadFile]: Parse over the file's contents, with errors wrapped by the path.
+func ReadFile(path string) (*Document, error) {
+	return document.ReadFile(path)
 }
