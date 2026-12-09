@@ -234,8 +234,9 @@ Regen fills blocks; it never creates them, so a typo in a hunk name is reported 
 [`tmtest`](https://pkg.go.dev/github.com/warpfork/go-testmark/v2/tmtest) is the package in the test above, and the only one most tests import.
 It parses each file, matches rules to hunks, runs each case as a subtest, and writes the file back under `TESTMARK_REGEN`.
 A case can read and check as many hunks as it likes, and an optional hunk is `c.Hunk("trace").Exists()`.
-It fails closed: a hunk no case uses, a file no rule matches, and a rule that matches nothing are each failures, so a typo can't pass by running nothing.
+It fails closed: a hunk no case uses, a file whose hunks no rule matches, and a rule that matches nothing are each failures, so a typo can't pass by running nothing.
 [`testdata/cases.md`](testdata/cases.md) is a fixture of that shape, and [`example_test.go`](example_test.go) runs it.
+For a layout one glob doesn't reach (fixtures in several directories, say), `RunFiles` takes a list of paths you build yourself.
 
 ### check: compare or regenerate, in a loop you own
 
