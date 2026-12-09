@@ -94,16 +94,16 @@ See how easy that was?
 There's a couple more details you should also mind:
 
 - The testmark comment line should continue with `(`, contain some text, and end in `)`.
-	- If it does not, you should notify the user of a funny thing here, and ignore it.
+	- If it does not, reject the document (go-testmark, testmark-rs, and testmark-bash all do so).
 	- The contained text, up to the first element of whitespace, is the testmark block label.
 	- Any content after the whitespace is currently ignored (but considered reserved for potential future use).
 - The testmark comment line must *immediately* precede a codeblock.
-	- If there is no codeblock after a testmark comment line, you should notify the user of a funny thing here, and ignore it.
+	- If there is no codeblock after a testmark comment line, reject the document (go-testmark, testmark-rs, and testmark-bash all do so).
 - Codeblocks start lines can contain some test after the triple-backtick.  This block tag is not part of testmark, but you may wish to know it's there.
 	- You can ignore it completely.  It usually contains a syntax rendering hint (this is a feature of GFM, a common markdown extension).
 	- Some testmark libraries detect this field, and allow it to be set during patch operations, but this is not considered a required feature of testmark.
 
-You can see a golang implementation of this in [read.go](read.go) if the example is helpful.
+You can see a golang implementation of this in [document/parse.go](document/parse.go) if the example is helpful.
 The complete parser is less than 100 lines, and many of them are comments.
 
 ### patching
@@ -127,7 +127,7 @@ and thus the operations have been very simple, very fast, and very foolproof.
 This algorithm works exactly correctly no matter what other markdown extensions people may be using in their documents,
 and will never rewrite anything except the testmark data blocks, and thus follows "the principle of least surprise" very well.
 
-You can see a golang implementation of this in [patch.go](patch.go) if the example is helpful.
+You can see a golang implementation of this in [patch/patch.go](patch/patch.go) if the example is helpful.
 It is again less than 100 lines, and nearly 50% of them comments.
 It also includes efficient batching application many patches at once.
 
@@ -136,7 +136,7 @@ About Linebreaks
 ----------------
 
 This testmark implementation always reports data hunks as having LF-only line endings (e.g. unix style).
-If it sees CRLF linebreaks (e.g. windows style) in a document, it will normalize them to LF-only in the byte slices yielded to the user.
+If it sees CRLF linebreaks (e.g. windows style) in a document, it will normalize them to LF-only in the bodies yielded to the user.
 
 We consider this a tactically useful choice, because there are other systems in the world that convert linebreaks to CRLF
 (namely, git, with default configuration, on windows environments -- which is often relevant, because testmark files are often stored in git, and checked out on windows),
