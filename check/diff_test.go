@@ -1,10 +1,6 @@
-package check_test
+package check
 
-import (
-	"testing"
-
-	"github.com/warpfork/go-testmark/v2/check"
-)
+import "testing"
 
 const diffHeader = "--- expected\n+++ actual\n"
 
@@ -64,9 +60,9 @@ func TestDiff(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := check.Diff(tc.expected, tc.actual)
+			got := diff(tc.expected, tc.actual, "expected", "actual")
 			if got != tc.want {
-				t.Errorf("Diff(%q, %q):\n got %q\nwant %q", tc.expected, tc.actual, got, tc.want)
+				t.Errorf("diff(%q, %q):\n got %q\nwant %q", tc.expected, tc.actual, got, tc.want)
 			}
 		})
 	}

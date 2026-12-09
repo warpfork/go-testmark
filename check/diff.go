@@ -5,16 +5,12 @@ import (
 	"strings"
 )
 
-// Diff renders a unified diff from expected to actual, in the format `diff -u` produces:
-// "--- expected" and "+++ actual" as the header lines, then each changed region with three lines of context.
-// Equal inputs render as the empty string.
-// A final line lacking its newline is marked the way diff marks it, so the output never hides a terminator difference.
-func Diff(expected, actual string) string {
-	return diff(expected, actual, "expected", "actual")
-}
-
 const diffContext = 3
 
+// diff renders a unified diff from a to b, in the format `diff -u` produces:
+// "--- labelA" and "+++ labelB" as the header lines, then each changed region with three lines of context.
+// Equal inputs render as the empty string.
+// A final line lacking its newline is marked the way diff marks it, so the output never hides a terminator difference.
 func diff(a, b, labelA, labelB string) string {
 	if a == b {
 		return ""

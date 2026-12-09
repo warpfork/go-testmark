@@ -14,7 +14,8 @@ type CheckError interface {
 
 // CheckErrorMismatch is a Check in normal mode whose actual value differs from the hunk's body.
 // Both values are as compared: after document.NormalizeBody.
-// Error renders Diff(Expected, Actual) under the hunk name, and names the regen switch.
+// Error renders a unified diff from Expected to Actual under the hunk name, and names the regen switch;
+// the fields are there for a caller that wants another rendering.
 type CheckErrorMismatch struct {
 	Name     string
 	Expected string
@@ -32,7 +33,7 @@ type CheckErrorConflict struct {
 }
 
 func (e *CheckErrorMismatch) Error() string {
-	return fmt.Sprintf("mismatch in hunk %q:\n%s(TESTMARK_REGEN=1 accepts the actual output)", e.Name, Diff(e.Expected, e.Actual))
+	return fmt.Sprintf("mismatch in hunk %q:\n%s(TESTMARK_REGEN=1 accepts the actual output)", e.Name, diff(e.Expected, e.Actual, "expected", "actual"))
 }
 func (e *CheckErrorConflict) Error() string {
 	return fmt.Sprintf("hunk %q checked twice with different values:\n%s", e.Name, diff(e.Earlier, e.Later, "earlier", "later"))
