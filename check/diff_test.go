@@ -1,6 +1,10 @@
 package check
 
-import "testing"
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
 
 const diffHeader = "--- expected\n+++ actual\n"
 
@@ -65,5 +69,31 @@ func TestDiff(t *testing.T) {
 				t.Errorf("diff(%q, %q):\n got %q\nwant %q", tc.expected, tc.actual, got, tc.want)
 			}
 		})
+	}
+}
+
+// A small change in a big body must not cost a full LCS table over the whole body.
+// Allocations are the measure: the table is one slice per line, so the unstripped version is tens of thousands here, and the stripped one about twenty.
+func TestDiffBigBodySmallChange(t *testing.T) {
+	const n = 10000
+	var a, b strings.Builder
+	for i := 1; i <= n; i++ {
+		fmt.Fprintf(&a, "line %d\n", i)
+		if i == 5000 {
+			b.WriteString("changed\n")
+		} else {
+			fmt.Fprintf(&b, "line %d\n", i)
+		}
+	}
+	var got string
+	allocs := testing.AllocsPerRun(1, func() {
+		got = diff(a.String(), b.String(), "expected", "actual")
+	})
+	if allocs > 100 {
+		t.Errorf("diff of a %d-line body with one changed line made %v allocations", n, allocs)
+	}
+	want := diffHeader + "@@ -4997,7 +4997,7 @@\n line 4997\n line 4998\n line 4999\n-line 5000\n+changed\n line 5001\n line 5002\n line 5003\n"
+	if got != want {
+		t.Errorf("\n got %q\nwant %q", got, want)
 	}
 }

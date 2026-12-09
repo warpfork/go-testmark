@@ -52,9 +52,32 @@ type edit struct {
 }
 
 // lcsEdits is the edit script from a to b along a longest common subsequence.
+// The common prefix and suffix are equal edits without a table, so a small change in a big body costs only the table of the changed middle;
+// the table is quadratic in what it is given.
 // The table holds LCS lengths of suffixes, so the walk runs forward and emits edits in order;
 // at a tie, a deletion is emitted before an insertion, as diff does.
 func lcsEdits(a, b []string) []edit {
+	prefix := 0
+	for prefix < len(a) && prefix < len(b) && a[prefix] == b[prefix] {
+		prefix++
+	}
+	suffix := 0
+	for suffix < len(a)-prefix && suffix < len(b)-prefix && a[len(a)-1-suffix] == b[len(b)-1-suffix] {
+		suffix++
+	}
+	edits := make([]edit, 0, len(a)+len(b)-prefix-suffix)
+	for _, line := range a[:prefix] {
+		edits = append(edits, edit{editEqual, line})
+	}
+	edits = lcsEditsMiddle(edits, a[prefix:len(a)-suffix], b[prefix:len(b)-suffix])
+	for _, line := range a[len(a)-suffix:] {
+		edits = append(edits, edit{editEqual, line})
+	}
+	return edits
+}
+
+// lcsEditsMiddle appends the edit script from a to b to edits, by a full LCS table.
+func lcsEditsMiddle(edits []edit, a, b []string) []edit {
 	n, m := len(a), len(b)
 	table := make([][]int, n+1)
 	for i := range table {
@@ -69,7 +92,6 @@ func lcsEdits(a, b []string) []edit {
 			}
 		}
 	}
-	edits := make([]edit, 0, n+m)
 	i, j := 0, 0
 	for i < n || j < m {
 		switch {
