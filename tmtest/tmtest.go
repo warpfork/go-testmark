@@ -45,6 +45,7 @@
 // A file with no hunks at all passes with no cases, so a README beside the fixtures is fine.
 // Under a `go test -run` filter that leaves out some case or file, the two checks that the left-out tests would have satisfied are skipped:
 // a file with a filtered-out case does not report unused hunks, and a run with any filtered-out test does not report unmatched rules.
+// A case that calls t.Skip is treated like a filtered-out case.
 //
 // # Checking
 //
@@ -178,7 +179,7 @@ type file struct {
 
 	mu       sync.Mutex
 	used     map[string]bool
-	filtered bool // Some case subtest was never entered; see run.filtered.
+	filtered bool // Some case subtest was never entered, or skipped; see run.filtered.
 }
 
 // file runs every rule over the document at path, as subtests of t.
@@ -189,14 +190,20 @@ func (r *run) file(t *testing.T, path string) {
 		t.Fatalf("%v", err)
 	}
 	f := &file{path: path, doc: doc, chk: check.New(doc), used: make(map[string]bool)}
+	cases := r.match(t, f)
 	// Cases may be parallel, in which case they run after this function returns; Cleanup is after all of them.
 	t.Cleanup(func() {
+		// A case that skipped is like one a filter left out: what it would have used is unknown.
+		for _, c := range cases {
+			if c.t != nil && c.t.Skipped() {
+				f.filtered = true
+			}
+		}
 		f.reportUnused(t)
 		if err := f.chk.WriteBack(path); err != nil {
 			t.Errorf("writing regenerated fixtures: %v", err)
 		}
 	})
-	cases := r.match(t, f)
 	// A file with no hunks at all (a README among the fixtures) has nothing to match and passes;
 	// a rule that matches nothing anywhere still fails the run, which is what catches a glob typo.
 	if len(cases) == 0 && doc.Len() > 0 {

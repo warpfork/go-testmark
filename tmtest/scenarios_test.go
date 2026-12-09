@@ -169,6 +169,13 @@ func TestScenarios(t *testing.T) {
 			absent:   []string{"TestChildFilterOneCase/verse", "is not used"},
 			wantFile: strings.Replace(twoEmptyOutputs, "(hello/output)\n```text\n", "(hello/output)\n```text\nHELLO\n", 1),
 		},
+		// A case that calls t.Skip is like one a filter left out: what it would have used is unknown, so its hunks are not reported unused.
+		{
+			name:     "TestChildSkip",
+			wantPass: true,
+			want:     []string{"--- SKIP: TestChildSkip/hello", "--- PASS: TestChildSkip/verse"},
+			absent:   []string{"is not used"},
+		},
 		// `go test -run` selecting one file of several: rules that match only in the other file go unmatched, and that is not a failure.
 		{
 			name:     "TestChildFilterOneFile",
@@ -464,6 +471,19 @@ func TestChildFilterOneCase(t *testing.T) {
 	tmtest.RunFile(t, os.Getenv("TMTEST_FIXTURE"), tmtest.Rule{
 		Match: "*/input",
 		Exercise: func(t *testing.T, c *tmtest.Case) {
+			c.Hunk("output").Check(shout(c.Trigger().Body()))
+		},
+	})
+}
+
+func TestChildSkip(t *testing.T) {
+	child(t)
+	tmtest.RunFile(t, greetings, tmtest.Rule{
+		Match: "*/input",
+		Exercise: func(t *testing.T, c *tmtest.Case) {
+			if c.Name() == "hello" {
+				t.Skip("not today")
+			}
 			c.Hunk("output").Check(shout(c.Trigger().Body()))
 		},
 	})
