@@ -95,7 +95,7 @@ func (h *Hunk) Name() string {
 }
 
 // Body is the hunk's content: its lines, each LF-terminated, so it is empty or ends in a newline.
-// CRLF in the source has been normalized to LF.
+// Each line's trailing CRs have been removed, so CRLF in the source reads as LF (the body rule; see NormalizeBody).
 // Panics with *ErrorNoSuchHunk on a none hunk.
 func (h *Hunk) Body() string {
 	h.mustExist()
@@ -122,13 +122,21 @@ func (h *Hunk) mustExist() {
 	}
 }
 
-// NormalizeBody applies the body rule to arbitrary text: CRLF becomes LF, and a final LF is added if the text is nonempty and lacks one.
-// It is the single source of truth for that rule; the patch and check tiers apply it to everything they are handed,
+// NormalizeBody applies the body rule to arbitrary text: a final LF is added if the text is nonempty and lacks one,
+// and then each line's trailing CRs are removed, so CRLF becomes LF and a bare CR at the end of a line is dropped.
+// It is the single source of truth for that rule; the parser produces bodies in the same form, and the patch and check tiers apply it to everything they are handed,
 // so that what gets written is always a well-formed body, and what gets compared is compared like with like.
+// The rule is a fixpoint: a body written by patch and read back by Parse is the staged body exactly.
 func NormalizeBody(text string) string {
-	text = strings.ReplaceAll(text, "\r\n", "\n")
-	if text != "" && !strings.HasSuffix(text, "\n") {
+	if text == "" {
+		return ""
+	}
+	if !strings.HasSuffix(text, "\n") {
 		text += "\n"
 	}
-	return text
+	lines := strings.Split(text[:len(text)-1], "\n")
+	for i, line := range lines {
+		lines[i] = strings.TrimRight(line, "\r")
+	}
+	return strings.Join(lines, "\n") + "\n"
 }

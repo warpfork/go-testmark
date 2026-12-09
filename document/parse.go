@@ -103,7 +103,7 @@ func findClosingFence(lines [][]byte, open int) (int, bool) {
 	return 0, false
 }
 
-// joinBody builds a body per the body rule: each content line, CR stripped, LF-terminated.
+// joinBody builds a body per the body rule (see NormalizeBody): each content line, trailing CRs stripped, LF-terminated.
 func joinBody(content [][]byte) string {
 	var sb strings.Builder
 	for _, line := range content {
@@ -114,5 +114,5 @@ func joinBody(content [][]byte) string {
 }
 
 func trimCR(line []byte) []byte {
-	return bytes.TrimSuffix(line, []byte{'\r'})
+	return bytes.TrimRight(line, "\r")
 }

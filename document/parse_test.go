@@ -85,6 +85,9 @@ func TestParseBodies(t *testing.T) {
 		{"after prose", "# title\n\nprose\n\n[testmark]:# (x)\n```\nx\n```\n", expectedHunk{"x", "", "x\n", 5}},
 		{"annotation inside prose fence is prose", "```\n[testmark]:# (not-me)\n```\n[testmark]:# (x)\n```\nx\n```\n", expectedHunk{"x", "", "x\n", 4}},
 		{"longer fence still opens and closes", "[testmark]:# (x)\n````\nx\n````\n", expectedHunk{"x", "`", "x\n", 1}},
+		{"CRLF line", "[testmark]:# (x)\n```\nfoo\r\n```\n", expectedHunk{"x", "", "foo\n", 1}},
+		{"every trailing CR is stripped", "[testmark]:# (x)\n```\nfoo\r\r\n```\n", expectedHunk{"x", "", "foo\n", 1}},
+		{"CR inside a line is content", "[testmark]:# (x)\n```\na\r\rb\n```\n", expectedHunk{"x", "", "a\r\rb\n", 1}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -207,6 +210,9 @@ func TestNormalizeBody(t *testing.T) {
 		{"a\n", "a\n"},
 		{"a\r\nb", "a\nb\n"},
 		{"a\r\n", "a\n"},
+		{"foo\r", "foo\n"},
+		{"foo\r\r\n", "foo\n"},
+		{"a\r\rb\n", "a\r\rb\n"},
 	}
 	for _, c := range cases {
 		if got := document.NormalizeBody(c.in); got != c.want {
