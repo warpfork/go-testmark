@@ -26,12 +26,12 @@
 // # Rules, cases, triggers
 //
 // A Rule's Match is a path.Match pattern over whole hunk names; `*` does not cross `/`, so `*/input` matches `greeting/input` but not `a/b/input`, which `*/*/input` or `a/*/input` would.
-// Every hunk matching the pattern is a trigger, and starts a case named by the hunk name minus its last segment.
+// Every hunk matching the pattern is a trigger, and starts a case named by the hunk name minus its last segment; a hunk with no `/` names a case by its whole name.
 // Each case runs as a subtest named by the case name, in document order, and the rule's Exercise function gets the case.
+// A hunk matched by two rules, or a pattern like `greeting/*` that matches several hunks of one case, runs the case once per match, told apart by Go's `#01` subtest suffix.
 // Under Run and RunFiles the file is a subtest too, named by its path, so a case prints as `TestFixtures/testdata/basics.md/greeting` and `go test -run` with that name runs it alone.
 // From the Case, the trigger is Case.Trigger, a sibling is Case.Hunk("output"), and any hunk in the file is Case.DocHunk.
 // A case may call t.Parallel.
-// A hunk with no `/` names no case; a rule matching one fails the file.
 //
 // A file may hold several kinds of case; give each kind its own rule.
 // A hunk that is prose for the reader rather than data for a case still gets a rule, with an Exercise that does nothing: being matched is its use.
@@ -68,6 +68,7 @@ package tmtest
 import (
 	"path"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -240,12 +241,7 @@ func (r *run) match(t *testing.T, f *file) []*Case {
 			}
 			r.matched[i]++
 			f.markUsed(h)
-			caseName, _, found := cutLast(h.Name())
-			if !found {
-				t.Errorf("%s:%d: hunk %q matches rule %d (%q) but has no \"/\", so it names no case", f.path, h.Line(), h.Name(), i, rule.Match)
-				continue
-			}
-			cases = append(cases, &Case{file: f, rule: rule, name: caseName, trigger: h})
+			cases = append(cases, &Case{file: f, rule: rule, name: caseName(h.Name()), trigger: h})
 		}
 	}
 	return cases
@@ -271,12 +267,10 @@ func (f *file) reportUnused(t *testing.T) {
 	}
 }
 
-// cutLast splits a hunk name at its last slash.  found is false when there is none.
-func cutLast(name string) (before, after string, found bool) {
-	for i := len(name) - 1; i >= 0; i-- {
-		if name[i] == '/' {
-			return name[:i], name[i+1:], true
-		}
+// caseName is the hunk name minus its last segment, or the whole name when there is no slash.
+func caseName(hunkName string) string {
+	if i := strings.LastIndexByte(hunkName, '/'); i >= 0 {
+		return hunkName[:i]
 	}
-	return "", name, false
+	return hunkName
 }

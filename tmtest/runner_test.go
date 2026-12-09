@@ -121,6 +121,25 @@ func TestCaseNamesAndOrder(t *testing.T) {
 	}
 }
 
+// A hunk with no `/` names a case by its whole name, so a slashless prose hunk gets a do-nothing rule like any other,
+// and Case.Hunk reads beneath that name.
+func TestSlashlessCase(t *testing.T) {
+	p := writeFixture(t, "flat.md", "# doc\n\n[testmark]:# (intro)\n```\nprose for the reader\n```\n\n[testmark]:# (intro/aside)\n```\n```\n")
+	var cases []string
+	tmtest.RunFile(t, p, tmtest.Rule{
+		Match: "intro",
+		Exercise: func(t *testing.T, c *tmtest.Case) {
+			cases = append(cases, c.Name())
+			expect(t, "subtest name", t.Name(), "TestSlashlessCase/intro")
+			expect(t, "trigger name", c.Trigger().Name(), "intro")
+			expect(t, "hunk beneath the case", c.Hunk("aside").Exists(), true)
+		},
+	})
+	if !reflect.DeepEqual(cases, []string{"intro"}) {
+		t.Errorf("case names: %q, want [intro]", cases)
+	}
+}
+
 // A rule needs to match somewhere, not everywhere: across the two files, each rule matches in one.
 func TestRuleMatchedInOneFileOnly(t *testing.T) {
 	tmtest.RunFiles(t, []string{"testdata/basics/greetings.md", "testdata/schema/keys.md"},

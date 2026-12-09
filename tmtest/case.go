@@ -16,7 +16,7 @@ type Case struct {
 	t       *testing.T // The case's subtest; set when the subtest starts.
 }
 
-// Name is the case name: the trigger's name minus its last segment, e.g. `greeting`.
+// Name is the case name: the trigger's name minus its last segment, e.g. `greeting`; or the whole name, for a trigger with no `/`.
 func (c *Case) Name() string {
 	return c.name
 }

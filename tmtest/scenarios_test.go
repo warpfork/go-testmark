@@ -119,14 +119,6 @@ func TestScenarios(t *testing.T) {
 			want: []string{`dangling.md: line 3: testmark annotation for "x/input" is not followed by a code fence`},
 		},
 		{
-			name: "TestChildSlashless",
-			want: []string{
-				`flat.md:3: hunk "flat" matches rule 0 ("*") but has no "/", so it names no case`,
-				"--- PASS: TestChildSlashless/deep",
-			},
-			absent: []string{`"flat" is not used`},
-		},
-		{
 			name: "TestChildConflict",
 			want: []string{
 				"--- PASS: TestChildConflict/hello ",
@@ -391,15 +383,6 @@ func TestChildParseError(t *testing.T) {
 		Match:    "*/input",
 		Exercise: func(t *testing.T, c *tmtest.Case) {},
 	})
-}
-
-func TestChildSlashless(t *testing.T) {
-	child(t)
-	p := writeFixture(t, "flat.md", "# doc\n\n[testmark]:# (flat)\n```\n```\n\n[testmark]:# (deep/input)\n```\n```\n")
-	tmtest.RunFile(t, p,
-		tmtest.Rule{Match: "*", Exercise: func(t *testing.T, c *tmtest.Case) {}},
-		tmtest.Rule{Match: "*/input", Exercise: func(t *testing.T, c *tmtest.Case) {}},
-	)
 }
 
 // Two rules matching one hunk give two cases of one name; Go's subtest naming keeps them apart.
