@@ -42,6 +42,8 @@
 // After a file's cases finish, each unused hunk fails the file's test with its line number,
 // so an expectation nothing reads cannot rot unnoticed.
 // A file in which no hunk matches any rule fails, and a rule that matches no hunk in any file fails, so a typo in a pattern cannot pass by running nothing.
+// Under a `go test -run` filter that leaves out some case or file, the two checks that the left-out tests would have satisfied are skipped:
+// a file with a filtered-out case does not report unused hunks, and a run with any filtered-out test does not report unmatched rules.
 //
 // # Checking
 //
@@ -101,10 +103,15 @@ func RunFiles(t *testing.T, paths []string, rules ...Rule) {
 	r := newRun(t, rules)
 	t.Cleanup(func() { r.reportUnmatchedRules(t) })
 	for _, p := range paths {
+		entered := false
 		t.Run(p, func(t *testing.T) {
+			entered = true
 			t.Parallel()
 			r.file(t, p)
 		})
+		if !entered {
+			r.markFiltered()
+		}
 	}
 }
 
@@ -122,10 +129,14 @@ func Run(t *testing.T, fileGlob string, rules ...Rule) {
 }
 
 // run is one invocation of Run, RunFile, or RunFiles: the rules, and how many hunks each has matched across files.
+//
+// filtered is set when some subtest's function was never entered, which is how a `go test -run` filter excluding it is observed.
+// What a test that never ran would have matched or used is unknown, so the checks that assume every test ran are skipped.
 type run struct {
-	rules   []Rule
-	mu      sync.Mutex
-	matched []int
+	rules    []Rule
+	mu       sync.Mutex
+	matched  []int
+	filtered bool
 }
 
 func newRun(t *testing.T, rules []Rule) *run {
@@ -138,10 +149,19 @@ func newRun(t *testing.T, rules []Rule) *run {
 	return &run{rules: rules, matched: make([]int, len(rules))}
 }
 
+func (r *run) markFiltered() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.filtered = true
+}
+
 func (r *run) reportUnmatchedRules(t *testing.T) {
 	t.Helper()
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.filtered {
+		return
+	}
 	for i, n := range r.matched {
 		if n == 0 {
 			t.Errorf("rule %d (%q) matched no hunk", i, r.rules[i].Match)
@@ -155,8 +175,9 @@ type file struct {
 	doc  *document.Document
 	chk  *check.Checker
 
-	mu   sync.Mutex
-	used map[string]bool
+	mu       sync.Mutex
+	used     map[string]bool
+	filtered bool // Some case subtest was never entered; see run.filtered.
 }
 
 // file runs every rule over the document at path, as subtests of t.
@@ -179,10 +200,15 @@ func (r *run) file(t *testing.T, path string) {
 		t.Errorf("%s: no hunk matches any rule", path)
 	}
 	for _, c := range cases {
+		// t.Run returns only once the subtest's function has been entered, or at once if a -run filter excludes it.
 		t.Run(c.name, func(t *testing.T) {
 			c.t = t
 			c.rule.Exercise(t, c)
 		})
+		if c.t == nil {
+			f.filtered = true
+			r.markFiltered()
+		}
 	}
 }
 
@@ -223,6 +249,9 @@ func (f *file) markUsed(h *document.Hunk) {
 
 func (f *file) reportUnused(t *testing.T) {
 	t.Helper()
+	if f.filtered {
+		return
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for h := range f.doc.Hunks() {

@@ -19,11 +19,14 @@ import (
 
 func TestScenarios(t *testing.T) {
 	cases := []struct {
-		name     string   // The child test, run alone.
+		name     string   // The child test.
+		pattern  string   // The child's -test.run; the child alone when empty.
 		regen    bool     // Whether the child sees TESTMARK_REGEN.
-		wantPass bool     // The child's exit status; every scenario but one is a failure.
+		fixture  string   // Written to a temp file the child finds in TMTEST_FIXTURE; for scenarios that write back.
+		wantPass bool     // The child's exit status; most scenarios are failures.
 		want     []string // Substrings the child's output must contain.
 		absent   []string // Substrings it must not.
+		wantFile string   // The temp file's content once the child exits.
 	}{
 		{
 			name: "TestChildMismatch",
@@ -144,14 +147,50 @@ func TestScenarios(t *testing.T) {
 			wantPass: true,
 			want:     []string{"--- PASS: TestChildPassing/hello", "--- PASS: TestChildPassing/verse"},
 		},
+		// `go test -run` selecting one case: the other case's hunks go unused, and that is not a failure.
+		// Regen still writes back, and only the selected case's hunk.
+		{
+			name:     "TestChildFilterOneCase",
+			pattern:  "^TestChildFilterOneCase$/^hello$",
+			regen:    true,
+			fixture:  twoEmptyOutputs,
+			wantPass: true,
+			want:     []string{"--- PASS: TestChildFilterOneCase/hello"},
+			absent:   []string{"TestChildFilterOneCase/verse", "is not used"},
+			wantFile: strings.Replace(twoEmptyOutputs, "(hello/output)\n```text\n", "(hello/output)\n```text\nHELLO\n", 1),
+		},
+		// `go test -run` selecting one file of several: rules that match only in the other file go unmatched, and that is not a failure.
+		{
+			name:     "TestChildFilterOneFile",
+			pattern:  "^TestChildFilterOneFile$/testdata/basics/greetings",
+			wantPass: true,
+			want:     []string{"--- PASS: TestChildFilterOneFile/testdata/basics/greetings.md/hello"},
+			absent:   []string{"keys.md", "matched no hunk"},
+		},
+		// `go test -run` selecting no file at all: every rule goes unmatched, and that is not a failure.
+		{
+			name:     "TestChildFilterNoFile",
+			pattern:  "^TestChildFilterNoFile$/nowhere",
+			wantPass: true,
+			absent:   []string{"matched no hunk"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			cmd := exec.Command(os.Args[0], "-test.run=^"+tc.name+"$", "-test.v")
+			pattern := tc.pattern
+			if pattern == "" {
+				pattern = "^" + tc.name + "$"
+			}
+			cmd := exec.Command(os.Args[0], "-test.run="+pattern, "-test.v")
 			cmd.Env = append(childEnv(), "TMTEST_CHILD=1")
 			if tc.regen {
 				cmd.Env = append(cmd.Env, "TESTMARK_REGEN=1")
+			}
+			var fixture string
+			if tc.fixture != "" {
+				fixture = writeFixture(t, "fixture.md", tc.fixture)
+				cmd.Env = append(cmd.Env, "TMTEST_FIXTURE="+fixture)
 			}
 			out, err := cmd.CombinedOutput()
 			if !bytes.Contains(out, []byte("=== RUN   "+tc.name+"\n")) {
@@ -168,6 +207,15 @@ func TestScenarios(t *testing.T) {
 			for _, s := range tc.absent {
 				if bytes.Contains(out, []byte(s)) {
 					t.Errorf("output contains %q", s)
+				}
+			}
+			if tc.wantFile != "" {
+				got, err := os.ReadFile(fixture)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if string(got) != tc.wantFile {
+					t.Errorf("fixture after the child:\n%s\nwant:\n%s", got, tc.wantFile)
 				}
 			}
 			if t.Failed() {
@@ -207,6 +255,9 @@ func writeFixture(t *testing.T, name, src string) string {
 }
 
 const greetings = "testdata/basics/greetings.md"
+
+// twoEmptyOutputs is a fixture of two cases whose outputs regen has yet to fill.
+const twoEmptyOutputs = "[testmark]:# (hello/input)\n```text\nhello\n```\n\n[testmark]:# (hello/output)\n```text\n```\n\n[testmark]:# (verse/input)\n```text\nverse\n```\n\n[testmark]:# (verse/output)\n```text\n```\n"
 
 func TestChildMismatch(t *testing.T) {
 	child(t)
@@ -395,4 +446,50 @@ func TestChildPassing(t *testing.T) {
 			c.Hunk("output").Check(shout(c.Trigger().Body()))
 		},
 	})
+}
+
+// RunFile over the fixture named by TMTEST_FIXTURE, for scenarios that read the file back after the child exits.
+func TestChildFilterOneCase(t *testing.T) {
+	child(t)
+	tmtest.RunFile(t, os.Getenv("TMTEST_FIXTURE"), tmtest.Rule{
+		Match: "*/input",
+		Exercise: func(t *testing.T, c *tmtest.Case) {
+			c.Hunk("output").Check(shout(c.Trigger().Body()))
+		},
+	})
+}
+
+// Two files, with rules that each match in only one of them (as TestRuleMatchedInOneFileOnly), for the file-filtering scenarios.
+func TestChildFilterOneFile(t *testing.T) {
+	child(t)
+	runFilesWithDistinctRules(t)
+}
+
+func TestChildFilterNoFile(t *testing.T) {
+	child(t)
+	runFilesWithDistinctRules(t)
+}
+
+func runFilesWithDistinctRules(t *testing.T) {
+	t.Helper()
+	tmtest.RunFiles(t, []string{greetings, "testdata/schema/keys.md"},
+		tmtest.Rule{
+			Match: "*/input",
+			Exercise: func(t *testing.T, c *tmtest.Case) {
+				c.Hunk("output").Check(shout(c.Trigger().Body()))
+			},
+		},
+		tmtest.Rule{
+			Match: "*/schema",
+			Exercise: func(t *testing.T, c *tmtest.Case) {
+				for _, rel := range []string{"compile", "document", "result", "trace"} {
+					c.Hunk(rel).Exists()
+				}
+			},
+		},
+		tmtest.Rule{
+			Match:    "*/comment",
+			Exercise: func(t *testing.T, c *tmtest.Case) {},
+		},
+	)
 }
