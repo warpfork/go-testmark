@@ -93,6 +93,7 @@ func NewWithMode(doc *document.Document, regen bool) *Checker {
 //
 // Normal mode: a difference is *CheckErrorMismatch.
 // Regen mode: a difference is staged as the hunk's new body, and the result is nil.
+// Staging does not change what the hunk's Body returns; a test that reads a hunk it also checks sees the old text until the next run.
 // Both modes: a name the document lacks is *document.ErrorNoSuchHunk,
 // and a second Check of one name with a different value from the first is *CheckErrorConflict, whether or not the first matched.
 // A second Check with the same value is compared like the first.

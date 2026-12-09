@@ -89,6 +89,7 @@ func (h *Hunk) Line() int {
 // A match returns true.
 // A mismatch is t.Error with a diff, and returns false; `if !h.Check(out) { t.FailNow() }` is the early-abort spelling.
 // Under TESTMARK_REGEN a mismatch is staged for writing back, and returns true.
+// Staging does not change what Body returns; a case that reads a hunk it also checks sees the old text until the next run.
 // A second Check of one hunk with a different value is t.Error in either mode.
 // On a none hunk, t.Fatalf.
 func (h *Hunk) Check(actual string) bool {
