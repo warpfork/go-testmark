@@ -84,6 +84,8 @@ func (h *Hunk) Line() int {
 }
 
 // Check compares actual against this hunk's body, after document.NormalizeBody.
+// The normalization is deliberate: a body cannot lack a final newline, so comparing actual as given would make output without one never match, and regen never converge.
+// So a missing final newline or a CRLF in actual is not a mismatch; an assertion that must be byte-exact compares against Body directly.
 // A match returns true.
 // A mismatch is t.Error with a diff, and returns false; `if !h.Check(out) { t.FailNow() }` is the early-abort spelling.
 // Under TESTMARK_REGEN a mismatch is staged for writing back, and returns true.

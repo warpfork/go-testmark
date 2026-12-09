@@ -88,6 +88,8 @@ func NewWithMode(doc *document.Document, regen bool) *Checker {
 }
 
 // Check compares actual, after document.NormalizeBody, against the named hunk's body.
+// The normalization is deliberate: a body cannot lack a final newline, so comparing actual as given would make output without one never match, and regen never converge.
+// So a missing final newline or a CRLF in actual is not a mismatch; an assertion that must be byte-exact compares against the hunk's Body directly.
 //
 // Normal mode: a difference is *CheckErrorMismatch.
 // Regen mode: a difference is staged as the hunk's new body, and the result is nil.
